@@ -53,7 +53,7 @@ public class WeatherWidget extends AppWidgetProvider {
             - prefs.getLong("updated", 0)
             >= MainActivity.INTERVAL) {
 
-            WeatherWorker.refreshNow(context);
+            WeatherWorker.refreshCurrent(context);
         }
     }
 

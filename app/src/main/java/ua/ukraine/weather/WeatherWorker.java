@@ -54,6 +54,7 @@ public class WeatherWorker extends Worker {
             boolean manual = getInputData()
                     .getBoolean("manual", false);
 
+            boolean forceCurrent = getInputData().getBoolean("force_current", false);
             boolean forecastError = false;
 
             long now = System.currentTimeMillis();
@@ -241,14 +242,14 @@ public class WeatherWorker extends Worker {
             // Обновление основного прогноза.
 
             if (manual
-                    || now - updated >= INTERVAL) {
+                    || forceCurrent || now - updated >= MainActivity.INTERVAL) {
 
                 try {
 
                     JSONObject data =
                             MainActivity.fetch(context);
 
-                    MainActivity.save(context, data);
+                    MainActivity.save(context, data, manual);
 
                 } catch (Exception e) {
 
@@ -362,8 +363,8 @@ public class WeatherWorker extends Worker {
         PeriodicWorkRequest request =
                 new PeriodicWorkRequest.Builder(
                         WeatherWorker.class,
-                        3,
-                        TimeUnit.HOURS)
+                        30,
+                        TimeUnit.MINUTES)
 
                         .setConstraints(constraints())
 
@@ -385,10 +386,19 @@ public class WeatherWorker extends Worker {
     }
 
     public static void refreshNow(Context context) {
+        enqueueRefresh(context, true);
+    }
+
+    public static void refreshCurrent(Context context) {
+        enqueueRefresh(context, false);
+    }
+
+    private static void enqueueRefresh(Context context, boolean manual) {
 
         Data input = new Data.Builder()
 
-                .putBoolean("manual", true)
+                .putBoolean("manual", manual)
+                .putBoolean("force_current", true)
 
                 .build();
 
