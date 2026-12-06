@@ -1216,6 +1216,8 @@ public class MainActivity extends Activity {
 
         int count = 24 / interval;
 
+        renderSmart(h, start, count, now);
+
         LinearLayout first = section(
             ow ? "Ближайшие 24 часа · шаг 3 ч"
                 : "Ближайшие 24 часа", 0);
@@ -1227,16 +1229,6 @@ public class MainActivity extends Activity {
             hour(first, h, i);
         }
 
-        double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY, gust = 0, rain = 0;
-        for (int i = start; i < Math.min(start + count, times.length()); i++) {
-            double t = val(h, "temperature_2m", i);
-            if (valid(t)) { low = Math.min(low,t); high = Math.max(high,t); }
-            double g = val(h,"wind_gusts_10m",i); if(valid(g)) gust=Math.max(gust,g);
-            double r = val(h,"precipitation_probability",i); if(valid(r)) rain=Math.max(rain,r);
-        }
-        if(valid(low) && valid(high)) text(box, "Умная сводка: " + temp(low) + " … " + temp(high)
-            + (low <= 0 ? " · Возможен мороз" : "") + (gust >= 15 ? " · Сильные порывы" : "")
-            + (rain >= 60 ? " · Вероятны осадки" : ""), 15, GREEN, true);
         LinearLayout week =
             section("Прогноз на 7 дней", 2);
 
@@ -1334,7 +1326,7 @@ public class MainActivity extends Activity {
             section("⚙ Настройки", 7));
 
         text(content,
-            "UkraineWeather · Версия 1.1",
+            "UkraineWeather · Версия 1.2 SMART",
             12, MUTED, false);
     }
 
@@ -1379,6 +1371,60 @@ public class MainActivity extends Activity {
             13, MUTED, false);
 
         divider(box);
+    }
+
+    void renderSmart(JSONObject h, int start, int count, String now) {
+        LinearLayout box = card(content);
+        text(box, "SMART Weather · Анализ прогноза", 19, BLUE, true);
+        double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
+        double gust = Double.NaN, rain = Double.NaN;
+        double first = Double.NaN, last = Double.NaN;
+        int n = 0;
+        JSONArray times = h.optJSONArray("time");
+        if (times != null) for (int i = start; i < Math.min(start + count, times.length()); i++) {
+            double t = val(h, "temperature_2m", i);
+            if (valid(t)) {
+                if (n == 0) first = t;
+                last = t; n++; low = Math.min(low, t); high = Math.max(high, t);
+            }
+            double g = val(h, "wind_gusts_10m", i);
+            double r = val(h, "precipitation_probability", i);
+            if (valid(g)) gust = valid(gust) ? Math.max(gust, g) : g;
+            if (valid(r)) rain = valid(rain) ? Math.max(rain, r) : r;
+        }
+        if (n > 0) text(box, "Ближайшие 24 ч: " + precise(low) + " … " + precise(high), 16, WHITE, true);
+        if (n > 1 && Math.abs(last-first) >= 5) text(box, last < first ? "⚠ Ожидается похолодание" : "⚠ Ожидается потепление", 15, ORANGE, true);
+        if (valid(gust)) text(box, "Макс. порывы: " + num(gust) + " м/с", 14, gust >= 15 ? ORANGE : WHITE, false);
+        if (valid(rain)) text(box, "Макс. вероятность осадков: " + integer(rain) + "%", 14, rain >= 70 ? ORANGE : WHITE, false);
+        divider(box);
+        double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
+        int available = 0;
+        for (int m = 0; m < MODELS.length; m++) {
+            JSONObject model = findModel(this, NAMES[m]);
+            if (!usableModel(model) || model.optBoolean("stale")) continue;
+            long updated = model.optLong("updated", 0);
+            if (updated <= 0 || System.currentTimeMillis() - updated > 6 * 3600000L) continue;
+            JSONObject data = model.optJSONObject("data");
+            JSONObject hourly = data.optJSONObject("hourly");
+            if (hourly == null) continue;
+            JSONArray mt = hourly.optJSONArray("time");
+            if (mt == null) continue;
+            for (int i = 0; i < mt.length(); i++) {
+                if (!now.equals(mt.optString(i))) continue;
+                double t = val(hourly, "temperature_2m", i);
+                if (valid(t)) { min = Math.min(min,t); max = Math.max(max,t); available++; }
+                break;
+            }
+        }
+        if (available >= 3) {
+            double spread = max-min;
+            String agreement = spread <= 2 ? "Высокая" : spread <= 4 ? "Средняя" : "Низкая";
+            text(box, "Согласованность температуры: " + agreement, 15, spread <= 2 ? GREEN : ORANGE, true);
+            text(box, "Разброс: " + num(spread) + " °C · моделей: " + available + "/5", 13, MUTED, false);
+        } else text(box, "Недостаточно свежих моделей: " + available + "/5", 14, MUTED, false);
+        String best = WeatherAccuracy.bestModel(this);
+        text(box, "Лидер по наблюдениям: " + ("auto".equals(best) ? "пока недостаточно данных" : best), 14, GREEN, false);
+        text(box, "Согласованность не гарантирует точность. Анализ по кешированным прогнозам.", 12, MUTED, false);
     }
 
     void renderModels(LinearLayout box) {
