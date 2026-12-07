@@ -1153,6 +1153,8 @@ public class MainActivity extends Activity {
                 12, MUTED, false);
         }
 
+        SmartPro.renderCurrent(this, box, c, h);
+
         divider(box);
 
         text(box, "Ветер: " +
@@ -1313,6 +1315,8 @@ public class MainActivity extends Activity {
                 13, MUTED, false);
         }
 
+        SmartPro.renderAdaptive(this, section("🧠 SMART PRO · Адаптивный прогноз", 4), h, start);
+
         renderModels(
             section("🌍 Сравнение моделей", 4));
 
@@ -1326,7 +1330,7 @@ public class MainActivity extends Activity {
             section("⚙ Настройки", 7));
 
         text(content,
-            "UkraineWeather · Версия 1.2 SMART",
+            "UkraineWeather · Версия 1.3 SMART PRO",
             12, MUTED, false);
     }
 
@@ -2278,7 +2282,16 @@ public class MainActivity extends Activity {
         } catch (Exception ignored) {}
     }
 
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 1301 && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            SmartPro.writeCsv(this, data.getData());
+        }
+    }
+
     void renderSettings(LinearLayout box) {
+
+        SmartPro.renderSettings(this, box);
 
         text(box, "Город: " + Place.name(this),
             17, BLUE, true);
