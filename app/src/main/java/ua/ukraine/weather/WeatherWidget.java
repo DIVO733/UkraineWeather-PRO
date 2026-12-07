@@ -186,6 +186,7 @@ public class WeatherWidget extends AppWidgetProvider {
             views.setTextViewText(
                 R.id.widget_wind, "Ветер —");
 
+            views.setViewVisibility(R.id.widget_pressure, prefs.getBoolean("widget_show_pressure", true) ? android.view.View.VISIBLE : android.view.View.GONE);
             views.setTextViewText(
                 R.id.widget_pressure, "Давление —");
 
@@ -255,7 +256,7 @@ public class WeatherWidget extends AppWidgetProvider {
                 R.id.widget_temp,
                 Color.WHITE);
 
-            if (WeatherObservations.isFresh(context)) {
+            if (prefs.getBoolean("widget_show_fact", true) && WeatherObservations.isFresh(context)) {
 
                 double actual =
                     WeatherObservations
@@ -321,6 +322,7 @@ public class WeatherWidget extends AppWidgetProvider {
                 }
             }
 
+            views.setViewVisibility(R.id.widget_pressure, prefs.getBoolean("widget_show_pressure", true) ? android.view.View.VISIBLE : android.view.View.GONE);
             views.setTextViewText(
                 R.id.widget_pressure,
                 pressureText);
@@ -383,6 +385,7 @@ public class WeatherWidget extends AppWidgetProvider {
             views.setTextViewText(
                 R.id.widget_wind, "Ветер —");
 
+            views.setViewVisibility(R.id.widget_pressure, prefs.getBoolean("widget_show_pressure", true) ? android.view.View.VISIBLE : android.view.View.GONE);
             views.setTextViewText(
                 R.id.widget_pressure, "Давление —");
 
