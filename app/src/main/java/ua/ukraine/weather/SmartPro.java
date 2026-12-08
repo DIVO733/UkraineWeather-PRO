@@ -40,15 +40,40 @@ final class SmartPro {
         a.text(box, "🧊 Риск гололёда: " + risk, 16, "повышенный".equals(risk) ? MainActivity.ORANGE : MainActivity.MUTED, false);
         a.text(box, "Оценка по температуре и осадкам; не подтверждение состояния дороги.", 12, MainActivity.MUTED, false);
     }
-    static void renderAdaptive(MainActivity a, LinearLayout box, JSONObject h, int start) {
-        double now = at(h,"temperature_2m",start);
-        double next = at(h,"temperature_2m",start+6);
-        double rain = at(h,"precipitation_probability",start+3);
-        String trend = Double.isFinite(now) && Double.isFinite(next) ?
-                (next - now > 2 ? "заметное потепление" : next - now < -2 ? "заметное похолодание" : "без резких изменений") : "недостаточно данных";
-        a.text(box, "Ближайшие 6 часов: " + trend, 16, MainActivity.WHITE, true);
-        a.text(box, "Вероятность осадков через 3 часа: " + (Double.isFinite(rain) ? Math.round(rain) + "%" : "—"), 14, MainActivity.MUTED, false);
-        a.text(box, "Адаптивная сводка учитывает изменение температуры и вероятность осадков в выбранной модели.", 13, MainActivity.MUTED, false);
+    static String type(int c) {
+        if (c == 56 || c == 57 || c == 66 || c == 67) return "ледяные осадки";
+        if ((c >= 71 && c <= 77) || c == 85 || c == 86) return "снег";
+        if ((c >= 51 && c <= 55) || (c >= 61 && c <= 65) || (c >= 80 && c <= 82)) return "дождь / морось";
+        if (c >= 95 && c <= 99) return "гроза";
+        return "тип не определён";
+    }
+    static void renderAdaptive(MainActivity a, LinearLayout box, JSONObject h, int start, int interval) {
+        JSONArray times = h.optJSONArray("time");
+        int end = times == null ? start : Math.min(times.length(), start + 24 / interval);
+        double[] max = {Double.NaN, Double.NaN, Double.NaN};
+        int[] hours = {3, 6, 24};
+        int first = -1, ice = -1;
+        boolean known = false;
+        for (int i = start; i < end; i++) {
+            double prob = at(h,"precipitation_probability",i);
+            double t = at(h,"temperature_2m",i);
+            int code = (int)at(h,"weather_code",i);
+            for (int k=0;k<hours.length;k++) if ((i-start)*interval < hours[k] && Double.isFinite(prob))
+                max[k] = Double.isFinite(max[k]) ? Math.max(max[k],prob) : prob;
+            boolean wet = !type(code).equals("тип не определён");
+            if (first < 0 && (wet || (Double.isFinite(prob) && prob >= 50))) first = i;
+            if (Double.isFinite(t) && (Double.isFinite(prob) || code > 0)) known = true;
+            if (ice < 0 && ((code == 56 || code == 57 || code == 66 || code == 67) ||
+                    (Double.isFinite(t) && t <= 1.5 && (wet || (Double.isFinite(prob) && prob >= 40))))) ice = i;
+        }
+        for (int k=0;k<hours.length;k++) a.text(box,"Макс. вероятность осадков за " + hours[k] + " ч: " +
+                (Double.isFinite(max[k]) ? Math.round(max[k])+"%" : "нет данных"),14,
+                Double.isFinite(max[k]) && max[k]>=70 ? MainActivity.ORANGE : MainActivity.WHITE,false);
+        if (first >= 0) a.text(box,"Возможное начало осадков: " + times.optString(first).replace('T',' ') + " · " + type((int)at(h,"weather_code",first)),15,MainActivity.BLUE,true);
+        else a.text(box,"Начало осадков: " + (Double.isFinite(max[2]) ? "не выявлено" : "нет данных"),14,MainActivity.MUTED,false);
+        if (ice >= 0) a.text(box,"⚠ Возможен гололёд с " + times.optString(ice).replace('T',' '),16,MainActivity.ORANGE,true);
+        else a.text(box,"Риск гололёда: " + (known ? "по прогнозу осадков не выявлен" : "недостаточно данных"),14,MainActivity.MUTED,false);
+        a.text(box,"Оценка по температуре воздуха и осадкам, не состоянию дороги. Проценты — максимум по отдельным срокам, не суммарная вероятность.",12,MainActivity.MUTED,false);
         a.button(box,"🌧 Радар осадков (RainViewer)", () -> {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.rainviewer.com/map.html"));
             try {a.startActivity(i);} catch(Exception e){Toast.makeText(a,"Не удалось открыть карту",Toast.LENGTH_SHORT).show();}

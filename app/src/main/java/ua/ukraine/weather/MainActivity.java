@@ -1315,7 +1315,6 @@ public class MainActivity extends Activity {
                 13, MUTED, false);
         }
 
-        SmartPro.renderAdaptive(this, section("🧠 SMART PRO · Адаптивный прогноз", 4), h, start);
 
         renderModels(
             section("🌍 Сравнение моделей", 4));
@@ -1330,7 +1329,7 @@ public class MainActivity extends Activity {
             section("⚙ Настройки", 7));
 
         text(content,
-            "UkraineWeather · Версия 1.3 SMART PRO",
+            "UkraineWeather · Версия 1.3.1 SMART PRO",
             12, MUTED, false);
     }
 
@@ -1379,7 +1378,7 @@ public class MainActivity extends Activity {
 
     void renderSmart(JSONObject h, int start, int count, String now) {
         LinearLayout box = card(content);
-        text(box, "SMART Weather · Анализ прогноза", 19, BLUE, true);
+        text(box, "SMART PRO · Анализ прогноза", 19, BLUE, true);
         double low = Double.POSITIVE_INFINITY, high = Double.NEGATIVE_INFINITY;
         double gust = Double.NaN, rain = Double.NaN;
         double first = Double.NaN, last = Double.NaN;
@@ -1399,7 +1398,7 @@ public class MainActivity extends Activity {
         if (n > 0) text(box, "Ближайшие 24 ч: " + precise(low) + " … " + precise(high), 16, WHITE, true);
         if (n > 1 && Math.abs(last-first) >= 5) text(box, last < first ? "⚠ Ожидается похолодание" : "⚠ Ожидается потепление", 15, ORANGE, true);
         if (valid(gust)) text(box, "Макс. порывы: " + num(gust) + " м/с", 14, gust >= 15 ? ORANGE : WHITE, false);
-        if (valid(rain)) text(box, "Макс. вероятность осадков: " + integer(rain) + "%", 14, rain >= 70 ? ORANGE : WHITE, false);
+        SmartPro.renderAdaptive(this, box, h, start, 24 / count);
         divider(box);
         double min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
         int available = 0;
