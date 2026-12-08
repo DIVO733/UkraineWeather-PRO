@@ -95,6 +95,15 @@ public class MainActivity extends Activity {
             handler.postDelayed(repaint, 300);
         };
 
+    void languageDialog() {
+        String[] codes={"uk","ru","en"};
+        String[] names={"Українська","Русский","English"};
+        int selected=java.util.Arrays.asList(codes).indexOf(UiLanguage.get(this));
+        new AlertDialog.Builder(this).setTitle(UiLanguage.tr(MainActivity.this, "Language / Мова / Язык"))
+            .setSingleChoiceItems(names,selected,(d,i)->{UiLanguage.set(this,codes[i]);d.dismiss();WeatherWidget.updateAll(this);recreate();})
+            .show();
+    }
+
     @Override
     public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -120,6 +129,7 @@ public class MainActivity extends Activity {
         setContentView(scroll);
 
         text(root, Place.name(this), 32, WHITE, true);
+        button(root, "🌐 Українська / Русский / English", () -> languageDialog());
         button(root, "🔎 Поиск населённого пункта", () -> searchPlace());
         button(root, "📍 Моё местоположение", () -> gpsPlace());
         button(root, "★ Избранные города", () -> favorites());
@@ -129,7 +139,7 @@ public class MainActivity extends Activity {
             13, MUTED, false);
 
         button(root, "↻ Обновить прогноз", () -> {
-            status.setText("Обновление...");
+            status.setText(UiLanguage.tr(MainActivity.this, "Обновление..."));
             WeatherWorker.refreshNow(this);
         });
 
@@ -142,38 +152,49 @@ public class MainActivity extends Activity {
     }
 
     void choosePlace(String name, double lat, double lon) {
-        status.setText("Смена города...");
+        status.setText(UiLanguage.tr(MainActivity.this, "Смена города..."));
         new Thread(() -> {
             synchronized (WeatherWorker.LOCK) { Place.save(this,name,lat,lon); }
             runOnUiThread(() -> { if (!isFinishing()) { recreate(); WeatherWorker.refreshNow(this); } });
         }).start();
     }
+    void changeStatisticsMode(boolean city) {
+        if (city == Place.cityMode(this)) return;
+        status.setText(UiLanguage.tr(MainActivity.this, "Смена режима статистики..."));
+        new Thread(() -> {
+            synchronized (WeatherWorker.LOCK) {
+                observationPrefs(this).unregisterOnSharedPreferenceChangeListener(listener);
+                Place.setCityMode(this, city);
+            }
+            runOnUiThread(() -> { if (!isFinishing()) { recreate(); WeatherWorker.refreshNow(this); } });
+        }).start();
+    }
     void searchPlace() {
-        EditText input = new EditText(this); input.setSingleLine(true); input.setHint("Київ, Херсон, село...");
-        new AlertDialog.Builder(this).setTitle("Поиск по Украине").setView(input)
-            .setNegativeButton("Отмена",null).setPositiveButton("Найти",(d,w)-> {
+        EditText input = new EditText(this); input.setSingleLine(true); input.setHint(UiLanguage.tr(MainActivity.this, "Київ, Херсон, село..."));
+        new AlertDialog.Builder(this).setTitle(UiLanguage.tr(MainActivity.this, "Поиск по Украине")).setView(input)
+            .setNegativeButton(UiLanguage.tr(MainActivity.this, "Отмена"),null).setPositiveButton(UiLanguage.tr(MainActivity.this, "Найти"),(d,w)-> {
                 String q=input.getText().toString().trim(); if(q.length()<2)return;
                 new Thread(() -> { try {
                     JSONArray results=request("https://geocoding-api.open-meteo.com/v1/search?count=50&language=uk&countryCode=UA&name="+URLEncoder.encode(q,"UTF-8")).optJSONArray("results");
                     ArrayList<JSONObject> rows=new ArrayList<>(); ArrayList<String> labels=new ArrayList<>();
                     if(results!=null) for(int i=0;i<results.length();i++){ JSONObject r=results.getJSONObject(i); if(!"UA".equals(r.optString("country_code")))continue; rows.add(r); labels.add(r.optString("name")+" · "+r.optString("admin1")); }
-                    runOnUiThread(()->{ if(rows.isEmpty()){Toast.makeText(this,"Ничего не найдено",Toast.LENGTH_LONG).show();return;} new AlertDialog.Builder(this).setTitle("Выберите город").setItems(labels.toArray(new String[0]),(a,b)->{JSONObject r=rows.get(b);choosePlace(labels.get(b),r.optDouble("latitude"),r.optDouble("longitude"));}).show(); });
-                } catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Ошибка поиска",Toast.LENGTH_LONG).show());} }).start();
+                    runOnUiThread(()->{ if(rows.isEmpty()){Toast.makeText(this,UiLanguage.tr(MainActivity.this, "Ничего не найдено"),Toast.LENGTH_LONG).show();return;} new AlertDialog.Builder(this).setTitle(UiLanguage.tr(MainActivity.this, "Выберите город")).setItems(labels.toArray(new String[0]),(a,b)->{JSONObject r=rows.get(b);choosePlace(labels.get(b),r.optDouble("latitude"),r.optDouble("longitude"));}).show(); });
+                } catch(Exception e){runOnUiThread(()->Toast.makeText(this,UiLanguage.tr(MainActivity.this, "Ошибка поиска"),Toast.LENGTH_LONG).show());} }).start();
             }).show();
     }
     void favorites(){
         JSONArray arr=Place.favorites(this); String[] names=new String[arr.length()];
         for(int i=0;i<names.length;i++) names[i]=arr.optJSONObject(i).optString("name");
-        new AlertDialog.Builder(this).setTitle("Избранные / недавние города").setItems(names,(d,i)->{JSONObject r=arr.optJSONObject(i);choosePlace(r.optString("name"),r.optDouble("lat"),r.optDouble("lon"));}).setNegativeButton("Закрыть",null).show();
+        new AlertDialog.Builder(this).setTitle(UiLanguage.tr(MainActivity.this, "Избранные / недавние города")).setItems(names,(d,i)->{JSONObject r=arr.optJSONObject(i);choosePlace(r.optString("name"),r.optDouble("lat"),r.optDouble("lon"));}).setNegativeButton(UiLanguage.tr(MainActivity.this, "Закрыть"),null).show();
     }
     void gpsPlace(){
         if(checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED && checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.ACCESS_FINE_LOCATION,android.Manifest.permission.ACCESS_COARSE_LOCATION},91);return;}
         android.location.LocationManager lm=(android.location.LocationManager)getSystemService(LOCATION_SERVICE);
         String provider=lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)&&checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED?android.location.LocationManager.GPS_PROVIDER:android.location.LocationManager.NETWORK_PROVIDER;
         try { final android.location.LocationListener[] ref=new android.location.LocationListener[1];
-            ref[0]=new android.location.LocationListener(){public void onLocationChanged(android.location.Location l){lm.removeUpdates(this);ref[0]=null;new Thread(()->{try{java.util.List<android.location.Address> a=new android.location.Geocoder(MainActivity.this,new Locale("uk")).getFromLocation(l.getLatitude(),l.getLongitude(),1);if(a==null||a.isEmpty()||!"UA".equals(a.get(0).getCountryCode()))throw new Exception();android.location.Address x=a.get(0);String n=x.getLocality()!=null?x.getLocality():x.getSubAdminArea();runOnUiThread(()->choosePlace(n==null?"GPS":n,l.getLatitude(),l.getLongitude()));}catch(Exception e){runOnUiThread(()->Toast.makeText(MainActivity.this,"Не удалось определить населённый пункт Украины",Toast.LENGTH_LONG).show());}}).start();} public void onProviderEnabled(String p){} public void onProviderDisabled(String p){} public void onStatusChanged(String p,int s,Bundle b){} };
-            lm.requestSingleUpdate(provider,ref[0],getMainLooper()); handler.postDelayed(()->{if(ref[0]!=null){lm.removeUpdates(ref[0]);ref[0]=null;Toast.makeText(this,"GPS: нет координат",Toast.LENGTH_LONG).show();}},30000);
-        }catch(Exception e){Toast.makeText(this,"Включите геолокацию",Toast.LENGTH_LONG).show();}
+            ref[0]=new android.location.LocationListener(){public void onLocationChanged(android.location.Location l){lm.removeUpdates(this);ref[0]=null;new Thread(()->{try{java.util.List<android.location.Address> a=new android.location.Geocoder(MainActivity.this,new Locale("uk")).getFromLocation(l.getLatitude(),l.getLongitude(),1);if(a==null||a.isEmpty()||!"UA".equals(a.get(0).getCountryCode()))throw new Exception();android.location.Address x=a.get(0);String n=x.getLocality(); String region=x.getAdminArea(); String label=n==null?"GPS":(region==null?n:n+" · "+region);runOnUiThread(()->choosePlace(label,l.getLatitude(),l.getLongitude()));}catch(Exception e){runOnUiThread(()->Toast.makeText(MainActivity.this,UiLanguage.tr(MainActivity.this, "Не удалось определить населённый пункт Украины"),Toast.LENGTH_LONG).show());}}).start();} public void onProviderEnabled(String p){} public void onProviderDisabled(String p){} public void onStatusChanged(String p,int s,Bundle b){} };
+            lm.requestSingleUpdate(provider,ref[0],getMainLooper()); handler.postDelayed(()->{if(ref[0]!=null){lm.removeUpdates(ref[0]);ref[0]=null;Toast.makeText(this,UiLanguage.tr(MainActivity.this, "GPS: нет координат"),Toast.LENGTH_LONG).show();}},30000);
+        }catch(Exception e){Toast.makeText(this,UiLanguage.tr(MainActivity.this, "Включите геолокацию"),Toast.LENGTH_LONG).show();}
     }
     @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==91 && (checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED||checkSelfPermission(android.Manifest.permission.ACCESS_COARSE_LOCATION)==android.content.pm.PackageManager.PERMISSION_GRANTED))gpsPlace();}
 
@@ -940,7 +961,7 @@ public class MainActivity extends Activity {
 
         TextView t = new TextView(this);
 
-        t.setText(value);
+        t.setText(UiLanguage.tr(MainActivity.this, value));
         t.setTextSize(size);
         t.setTextColor(color);
         t.setPadding(0, dp(3), 0, dp(3));
@@ -960,7 +981,7 @@ public class MainActivity extends Activity {
 
         Button b = new Button(this);
 
-        b.setText(title);
+        b.setText(UiLanguage.tr(MainActivity.this, title));
         b.setAllCaps(false);
         b.setTextColor(WHITE);
         b.setBackground(shape(0xff30485e, 10));
@@ -1031,8 +1052,8 @@ public class MainActivity extends Activity {
             body.setVisibility(expanded[i]
                 ? View.VISIBLE : View.GONE);
 
-            head.setText(
-                (expanded[i] ? "▼ " : "▶ ") + title);
+            head.setText(UiLanguage.tr(MainActivity.this, 
+                (expanded[i] ? "▼ " : "▶ ") + title));
         });
 
         return body;
@@ -1071,18 +1092,18 @@ public class MainActivity extends Activity {
                 System.currentTimeMillis() - updated
                     > 6 * 3600000L;
 
-            status.setText(
+            status.setText(UiLanguage.tr(MainActivity.this, 
                 (stale ? "Устаревшие данные: "
                     : "Обновлено: ")
-                + date(updated, "dd.MM.yyyy HH:mm"));
+                + date(updated, "dd.MM.yyyy HH:mm")));
 
             status.setTextColor(
                 stale ? ORANGE : MUTED);
 
         } catch (Exception e) {
 
-            status.setText(
-                "Ошибка обработки прогноза");
+            status.setText(UiLanguage.tr(MainActivity.this, 
+                "Ошибка обработки прогноза"));
         }
     }
 
@@ -1329,7 +1350,7 @@ public class MainActivity extends Activity {
             section("⚙ Настройки", 7));
 
         text(content,
-            "UkraineWeather · Версия 1.3.1 SMART PRO",
+            "UkraineWeather · Версия 1.3.2 SMART PRO",
             12, MUTED, false);
     }
 
@@ -1693,14 +1714,14 @@ public class MainActivity extends Activity {
 
         EditText first = new EditText(this);
         first.setSingleLine(true);
-        first.setHint("Термометр №1, °C");
+        first.setHint(UiLanguage.tr(MainActivity.this, "Термометр №1, °C"));
         first.setInputType(type);
 
         layout.addView(first);
 
         EditText second = new EditText(this);
         second.setSingleLine(true);
-        second.setHint("Термометр №2 (необязательно)");
+        second.setHint(UiLanguage.tr(MainActivity.this, "Термометр №2 (необязательно)"));
         second.setInputType(type);
 
         layout.addView(second);
@@ -1740,8 +1761,8 @@ public class MainActivity extends Activity {
 
                         if (z.isEmpty()) {
 
-                            preview.setText(
-                                "Температура: " + precise(a));
+                            preview.setText(UiLanguage.tr(MainActivity.this, 
+                                "Температура: " + precise(a)));
 
                             preview.setTextColor(
                                 0xff16834a);
@@ -1760,7 +1781,7 @@ public class MainActivity extends Activity {
                                 WeatherObservations
                                     .hasSensorWarning(a, b);
 
-                            preview.setText(
+                            preview.setText(UiLanguage.tr(MainActivity.this, 
 
                                 "Среднее: " +
                                 precise((a + b) / 2)
@@ -1770,7 +1791,7 @@ public class MainActivity extends Activity {
 
                                 + (warning
                                     ? "\nПроверьте термометры"
-                                    : ""));
+                                    : "")));
 
                             preview.setTextColor(
                                 warning
@@ -1780,8 +1801,8 @@ public class MainActivity extends Activity {
 
                     } catch (Exception e) {
 
-                        preview.setText(
-                            "Введите температуру");
+                        preview.setText(UiLanguage.tr(MainActivity.this, 
+                            "Введите температуру"));
                     }
                 }
 
@@ -1794,10 +1815,10 @@ public class MainActivity extends Activity {
 
         AlertDialog dialog =
             new AlertDialog.Builder(this)
-                .setTitle("Фактическая температура")
+                .setTitle(UiLanguage.tr(MainActivity.this, "Фактическая температура"))
                 .setView(layout)
-                .setNegativeButton("Отмена", null)
-                .setPositiveButton("Сохранить", null)
+                .setNegativeButton(UiLanguage.tr(MainActivity.this, "Отмена"), null)
+                .setPositiveButton(UiLanguage.tr(MainActivity.this, "Сохранить"), null)
                 .create();
 
         dialog.setOnShowListener(v -> {
@@ -1855,20 +1876,20 @@ public class MainActivity extends Activity {
 
                             new AlertDialog.Builder(this)
 
-                                .setTitle(
-                                    "Проверьте термометры")
+                                .setTitle(UiLanguage.tr(MainActivity.this, 
+                                    "Проверьте термометры"))
 
-                                .setMessage(
+                                .setMessage(UiLanguage.tr(MainActivity.this, 
                                     "Разница: " +
                                     num(Math.abs(t1 - t2))
                                     + "°C.\n"
-                                    + "Сохранить среднее значение?")
+                                    + "Сохранить среднее значение?"))
 
-                                .setNegativeButton(
-                                    "Отмена", null)
+                                .setNegativeButton(UiLanguage.tr(MainActivity.this, 
+                                    "Отмена"), null)
 
-                                .setPositiveButton(
-                                    "Сохранить",
+                                .setPositiveButton(UiLanguage.tr(MainActivity.this, 
+                                    "Сохранить"),
                                     (d, w) -> save.run())
 
                                 .show();
@@ -1880,8 +1901,8 @@ public class MainActivity extends Activity {
 
                     } catch (Exception e) {
 
-                        Toast.makeText(this,
-                            "Проверьте температуру",
+                        Toast.makeText(this,UiLanguage.tr(MainActivity.this, 
+                            "Проверьте температуру"),
                             Toast.LENGTH_SHORT).show();
                     }
                 });
@@ -1905,8 +1926,8 @@ public class MainActivity extends Activity {
 
         WeatherWorker.refreshNow(this);
 
-        Toast.makeText(this,
-            "Измерение сохранено",
+        Toast.makeText(this,UiLanguage.tr(MainActivity.this, 
+            "Измерение сохранено"),
             Toast.LENGTH_SHORT).show();
     }
 
@@ -1949,10 +1970,10 @@ public class MainActivity extends Activity {
 
         new AlertDialog.Builder(this)
 
-            .setTitle("Источник прогноза")
+            .setTitle(UiLanguage.tr(MainActivity.this, "Источник прогноза"))
 
             .setSingleChoiceItems(
-                labels.toArray(new String[0]),
+                UiLanguage.array(MainActivity.this,labels.toArray(new String[0])),
                 checked, (dialog, which) -> {
 
                     WeatherAccuracy.setSelectedModel(
@@ -1962,13 +1983,13 @@ public class MainActivity extends Activity {
 
                     showCache();
 
-                    status.setText(
-                        "Загрузка выбранного источника...");
+                    status.setText(UiLanguage.tr(MainActivity.this, 
+                        "Загрузка выбранного источника..."));
 
                     WeatherWorker.refreshNow(this);
                 })
 
-            .setNegativeButton("Отмена", null)
+            .setNegativeButton(UiLanguage.tr(MainActivity.this, "Отмена"), null)
 
             .show();
     }
@@ -1984,7 +2005,7 @@ public class MainActivity extends Activity {
 
         CheckBox enabled = new CheckBox(this);
 
-        enabled.setText("Использовать OpenWeather");
+        enabled.setText(UiLanguage.tr(MainActivity.this, "Использовать OpenWeather"));
 
         enabled.setChecked(
             OpenWeather.isEnabled(this));
@@ -2006,7 +2027,7 @@ public class MainActivity extends Activity {
 
         TextView result = new TextView(this);
 
-        result.setText(OpenWeather.getStatus(this));
+        result.setText(UiLanguage.tr(MainActivity.this, OpenWeather.getStatus(this)));
 
         result.setPadding(
             0, dp(8), 0, dp(8));
@@ -2015,7 +2036,7 @@ public class MainActivity extends Activity {
 
         Button check = new Button(this);
 
-        check.setText("Проверить API");
+        check.setText(UiLanguage.tr(MainActivity.this, "Проверить API"));
         check.setAllCaps(false);
 
         layout.addView(check);
@@ -2027,10 +2048,10 @@ public class MainActivity extends Activity {
 
                 .setView(layout)
 
-                .setNegativeButton("Отмена", null)
+                .setNegativeButton(UiLanguage.tr(MainActivity.this, "Отмена"), null)
 
-                .setNeutralButton(
-                    "Удалить ключ", (d, w) -> {
+                .setNeutralButton(UiLanguage.tr(MainActivity.this, 
+                    "Удалить ключ"), (d, w) -> {
 
                         OpenWeather.clearKey(this);
 
@@ -2039,8 +2060,8 @@ public class MainActivity extends Activity {
                         showCache();
                     })
 
-                .setPositiveButton(
-                    "Сохранить", (d, w) -> {
+                .setPositiveButton(UiLanguage.tr(MainActivity.this, 
+                    "Сохранить"), (d, w) -> {
 
                         String old =
                             OpenWeather.getKey(this);
@@ -2071,11 +2092,11 @@ public class MainActivity extends Activity {
 
             if (value.isEmpty()) {
 
-                result.setText("Введите API-ключ");
+                result.setText(UiLanguage.tr(MainActivity.this, "Введите API-ключ"));
                 return;
             }
 
-            result.setText("Проверка...");
+            result.setText(UiLanguage.tr(MainActivity.this, "Проверка..."));
 
             check.setEnabled(false);
             key.setEnabled(false);
@@ -2120,7 +2141,7 @@ public class MainActivity extends Activity {
                     if (isFinishing() || isDestroyed())
                         return;
 
-                    result.setText(finalMessage);
+                    result.setText(UiLanguage.tr(MainActivity.this, finalMessage));
 
                     check.setEnabled(true);
                     key.setEnabled(true);
@@ -2295,7 +2316,7 @@ public class MainActivity extends Activity {
         text(box, "Город: " + Place.name(this),
             17, BLUE, true);
 
-        text(box, "Фиксированные координаты. Без GPS.",
+        text(box, "Прогноз по выбранным координатам; режим статистики настраивается отдельно.",
             13, MUTED, false);
 
         button(box,
@@ -2327,8 +2348,8 @@ public class MainActivity extends Activity {
 
         CheckBox correction = new CheckBox(this);
 
-        correction.setText(
-            "Автоматическая поправка температуры");
+        correction.setText(UiLanguage.tr(MainActivity.this, 
+            "Автоматическая поправка температуры"));
 
         correction.setTextColor(WHITE);
 
@@ -2379,9 +2400,9 @@ public class MainActivity extends Activity {
                 public void onProgressChanged(
                     SeekBar s, int value, boolean user) {
 
-                    label.setText(
+                    label.setText(UiLanguage.tr(MainActivity.this, 
                         "Непрозрачность виджета: "
-                        + value + "%");
+                        + value + "%"));
                 }
 
                 public void onStartTrackingTouch(

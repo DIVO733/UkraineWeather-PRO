@@ -394,7 +394,7 @@ public class WeatherCharts extends View {
 
         TextView view = new TextView(context);
 
-        view.setText(value);
+        view.setText(UiLanguage.tr(context,value));
         view.setTextSize(size);
         view.setTextColor(color);
 
@@ -450,7 +450,7 @@ public class WeatherCharts extends View {
 
             CheckBox check = new CheckBox(context);
 
-            check.setText(LABELS[i]);
+            check.setText(UiLanguage.tr(context,LABELS[i]));
             check.setTextSize(12);
             check.setTextColor(COLORS[i]);
 

@@ -76,11 +76,31 @@ final class SmartPro {
         a.text(box,"Оценка по температуре воздуха и осадкам, не состоянию дороги. Проценты — максимум по отдельным срокам, не суммарная вероятность.",12,MainActivity.MUTED,false);
         a.button(box,"🌧 Радар осадков (RainViewer)", () -> {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.rainviewer.com/map.html"));
-            try {a.startActivity(i);} catch(Exception e){Toast.makeText(a,"Не удалось открыть карту",Toast.LENGTH_SHORT).show();}
+            try {a.startActivity(i);} catch(Exception e){Toast.makeText(a,UiLanguage.tr(a, "Не удалось открыть карту"),Toast.LENGTH_SHORT).show();}
         });
     }
     static void renderSettings(MainActivity a, LinearLayout box) {
         a.text(box,"SMART PRO",19,MainActivity.BLUE,true);
+        a.text(box,"Прив’язка статистики та навчання",16,MainActivity.WHITE,true);
+        RadioGroup modes = new RadioGroup(a);
+        modes.setOrientation(RadioGroup.VERTICAL);
+        RadioButton point = new RadioButton(a);
+        point.setId(android.view.View.generateViewId());
+        point.setText(UiLanguage.tr(a, "Точні координати (~8–11 м)"));
+        point.setTextColor(MainActivity.WHITE);
+        modes.addView(point);
+        RadioButton city = new RadioButton(a);
+        city.setId(android.view.View.generateViewId());
+        city.setText(UiLanguage.tr(a, "Населений пункт"));
+        city.setTextColor(MainActivity.WHITE);
+        modes.addView(city);
+        modes.check(Place.cityMode(a) ? city.getId() : point.getId());
+        box.addView(modes);
+        a.text(box,"Режими мають окремі рейтинги та поправки. Попередні дані не видаляються. Прогноз залишається за вибраними координатами.",13,MainActivity.MUTED,false);
+        if (Place.cityMode(a) && Place.cityKey(a)==null)
+            a.text(box,"Місто або область не визначені: тимчасово використано точні координати. Виберіть населений пункт через пошук.",13,MainActivity.ORANGE,false);
+        modes.setOnCheckedChangeListener((group,id)->a.changeStatisticsMode(id==city.getId()));
+        a.divider(box);
         a.button(box,"📤 Экспорт истории в CSV", () -> {
             Intent i = new Intent(Intent.ACTION_CREATE_DOCUMENT);
             i.addCategory(Intent.CATEGORY_OPENABLE);
@@ -90,13 +110,13 @@ final class SmartPro {
         });
         a.text(box,"Настройки виджета",16,MainActivity.WHITE,true);
         CheckBox showFact = new CheckBox(a);
-        showFact.setText("Показывать фактическую температуру в виджете");
+        showFact.setText(UiLanguage.tr(a, "Показывать фактическую температуру в виджете"));
         showFact.setTextColor(MainActivity.WHITE);
         showFact.setChecked(a.prefs.getBoolean("widget_show_fact",true));
         box.addView(showFact);
         showFact.setOnCheckedChangeListener((b,v)->{a.prefs.edit().putBoolean("widget_show_fact",v).apply();WeatherWidget.updateAll(a);});
         CheckBox showPressure = new CheckBox(a);
-        showPressure.setText("Показывать давление в виджете");
+        showPressure.setText(UiLanguage.tr(a, "Показывать давление в виджете"));
         showPressure.setTextColor(MainActivity.WHITE);
         showPressure.setChecked(a.prefs.getBoolean("widget_show_pressure",true));
         box.addView(showPressure);
@@ -127,7 +147,7 @@ final class SmartPro {
                     .append(',').append(a.prefs.getString("display_source", "")).append('\n');
             }
             out.write(csv.toString().getBytes("UTF-8"));
-            Toast.makeText(a,"CSV сохранён",Toast.LENGTH_LONG).show();
-        } catch(Exception e) {Toast.makeText(a,"Ошибка экспорта: " + e.getMessage(),Toast.LENGTH_LONG).show();}
+            Toast.makeText(a,UiLanguage.tr(a, "CSV сохранён"),Toast.LENGTH_LONG).show();
+        } catch(Exception e) {Toast.makeText(a,UiLanguage.tr(a, "Ошибка экспорта: " + e.getMessage()),Toast.LENGTH_LONG).show();}
     }
 }
