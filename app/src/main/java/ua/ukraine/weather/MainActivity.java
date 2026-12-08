@@ -99,7 +99,7 @@ public class MainActivity extends Activity {
         String[] codes={"uk","ru","en"};
         String[] names={"Українська","Русский","English"};
         int selected=java.util.Arrays.asList(codes).indexOf(UiLanguage.get(this));
-        new AlertDialog.Builder(this).setTitle(UiLanguage.tr(MainActivity.this, "Language / Мова / Язык"))
+        new AlertDialog.Builder(this).setTitle(UiLanguage.tr(MainActivity.this, "Язык интерфейса"))
             .setSingleChoiceItems(names,selected,(d,i)->{UiLanguage.set(this,codes[i]);d.dismiss();WeatherWidget.updateAll(this);recreate();})
             .show();
     }
@@ -129,7 +129,6 @@ public class MainActivity extends Activity {
         setContentView(scroll);
 
         text(root, Place.name(this), 32, WHITE, true);
-        button(root, "🌐 Українська / Русский / English", () -> languageDialog());
         button(root, "🔎 Поиск населённого пункта", () -> searchPlace());
         button(root, "📍 Моё местоположение", () -> gpsPlace());
         button(root, "★ Избранные города", () -> favorites());
@@ -1350,7 +1349,7 @@ public class MainActivity extends Activity {
             section("⚙ Настройки", 7));
 
         text(content,
-            "UkraineWeather · Версия 1.3.2 SMART PRO",
+            "UkraineWeather · Версия 1.3.3 SMART PRO",
             12, MUTED, false);
     }
 
@@ -2311,6 +2310,8 @@ public class MainActivity extends Activity {
 
     void renderSettings(LinearLayout box) {
 
+        button(box, "🌐 Язык интерфейса", () -> languageDialog());
+        divider(box);
         SmartPro.renderSettings(this, box);
 
         text(box, "Город: " + Place.name(this),

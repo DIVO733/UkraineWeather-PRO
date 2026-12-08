@@ -81,24 +81,24 @@ final class SmartPro {
     }
     static void renderSettings(MainActivity a, LinearLayout box) {
         a.text(box,"SMART PRO",19,MainActivity.BLUE,true);
-        a.text(box,"Прив’язка статистики та навчання",16,MainActivity.WHITE,true);
+        a.text(box,"Привязка статистики и обучения",16,MainActivity.WHITE,true);
         RadioGroup modes = new RadioGroup(a);
         modes.setOrientation(RadioGroup.VERTICAL);
         RadioButton point = new RadioButton(a);
         point.setId(android.view.View.generateViewId());
-        point.setText(UiLanguage.tr(a, "Точні координати (~8–11 м)"));
+        point.setText(UiLanguage.tr(a, "Точные координаты (~8–11 м)"));
         point.setTextColor(MainActivity.WHITE);
         modes.addView(point);
         RadioButton city = new RadioButton(a);
         city.setId(android.view.View.generateViewId());
-        city.setText(UiLanguage.tr(a, "Населений пункт"));
+        city.setText(UiLanguage.tr(a, "Населённый пункт"));
         city.setTextColor(MainActivity.WHITE);
         modes.addView(city);
         modes.check(Place.cityMode(a) ? city.getId() : point.getId());
         box.addView(modes);
-        a.text(box,"Режими мають окремі рейтинги та поправки. Попередні дані не видаляються. Прогноз залишається за вибраними координатами.",13,MainActivity.MUTED,false);
+        a.text(box,"Режимы имеют отдельные рейтинги и поправки. Прежние данные сохраняются. Прогноз остаётся по выбранным координатам.",13,MainActivity.MUTED,false);
         if (Place.cityMode(a) && Place.cityKey(a)==null)
-            a.text(box,"Місто або область не визначені: тимчасово використано точні координати. Виберіть населений пункт через пошук.",13,MainActivity.ORANGE,false);
+            a.text(box,"Город или область не определены: временно используются точные координаты. Выберите город через поиск.",13,MainActivity.ORANGE,false);
         modes.setOnCheckedChangeListener((group,id)->a.changeStatisticsMode(id==city.getId()));
         a.divider(box);
         a.button(box,"📤 Экспорт истории в CSV", () -> {
