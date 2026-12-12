@@ -47,37 +47,80 @@ final class SmartPro {
         if (c >= 95 && c <= 99) return "гроза";
         return "тип не определён";
     }
+    static String readableTime(String value) {
+        if (value == null || value.length() < 16) return "нет данных";
+        String day = value.substring(0, 10);
+        String time = value.substring(11, 16);
+        String today = MainActivity.date(System.currentTimeMillis(), "yyyy-MM-dd");
+        Calendar cal = Calendar.getInstance(TimeZone.getTimeZone("Europe/Kyiv"));
+        cal.add(Calendar.DAY_OF_YEAR, 1);
+        String tomorrow = MainActivity.date(cal.getTimeInMillis(), "yyyy-MM-dd");
+        if (day.equals(today)) return "Сегодня в " + time;
+        if (day.equals(tomorrow)) return "Завтра в " + time;
+        return day + " " + time;
+    }
+    static boolean wet(JSONObject h, int i) {
+        double code = at(h, "weather_code", i);
+        double prob = at(h, "precipitation_probability", i);
+        return (Double.isFinite(code) && !type((int)code).equals("тип не определён"))
+            || (Double.isFinite(prob) && prob >= 50);
+    }
+    static boolean dry(JSONObject h, int i) {
+        double code = at(h, "weather_code", i);
+        double prob = at(h, "precipitation_probability", i);
+        return Double.isFinite(code) && code >= 0 && code <= 48
+            && Double.isFinite(prob) && prob < 50;
+    }
+    static void openMap(MainActivity a, String layer) {
+        try {
+            String url = "https://www.windy.com/?" + layer;
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(a, UiLanguage.tr(a, "Не удалось открыть карту"), Toast.LENGTH_SHORT).show();
+        }
+    }
     static void renderAdaptive(MainActivity a, LinearLayout box, JSONObject h, int start, int interval) {
+        interval = Math.max(1, interval);
         JSONArray times = h.optJSONArray("time");
-        int end = times == null ? start : Math.min(times.length(), start + 24 / interval);
+        start = Math.max(0, start);
+        int end = times == null ? start : Math.min(times.length(), start + (24 + interval - 1) / interval);
         double[] max = {Double.NaN, Double.NaN, Double.NaN};
         int[] hours = {3, 6, 24};
-        int first = -1, ice = -1;
+        int first = -1, ice = -1, stop = -1;
         boolean known = false;
+        String now = MainActivity.date(System.currentTimeMillis(), "yyyy-MM-dd'T'HH:mm");
         for (int i = start; i < end; i++) {
             double prob = at(h,"precipitation_probability",i);
             double t = at(h,"temperature_2m",i);
-            int code = (int)at(h,"weather_code",i);
+            double rawCode = at(h,"weather_code",i);
+            int code = Double.isFinite(rawCode) ? (int)rawCode : -1;
             for (int k=0;k<hours.length;k++) if ((i-start)*interval < hours[k] && Double.isFinite(prob))
                 max[k] = Double.isFinite(max[k]) ? Math.max(max[k],prob) : prob;
-            boolean wet = !type(code).equals("тип не определён");
-            if (first < 0 && (wet || (Double.isFinite(prob) && prob >= 50))) first = i;
-            if (Double.isFinite(t) && (Double.isFinite(prob) || code > 0)) known = true;
+            boolean w = wet(h,i);
+            if (first < 0 && w) first = i;
+            if (first >= 0 && i > first && stop < 0 && dry(h,i)) stop = i;
+            if (Double.isFinite(t) && (Double.isFinite(prob) || code >= 0)) known = true;
             if (ice < 0 && ((code == 56 || code == 57 || code == 66 || code == 67) ||
-                    (Double.isFinite(t) && t <= 1.5 && (wet || (Double.isFinite(prob) && prob >= 40))))) ice = i;
+                    (Double.isFinite(t) && t <= 1.5 && (w || (Double.isFinite(prob) && prob >= 40))))) ice = i;
         }
         for (int k=0;k<hours.length;k++) a.text(box,"Макс. вероятность осадков за " + hours[k] + " ч: " +
                 (Double.isFinite(max[k]) ? Math.round(max[k])+"%" : "нет данных"),14,
                 Double.isFinite(max[k]) && max[k]>=70 ? MainActivity.ORANGE : MainActivity.WHITE,false);
-        if (first >= 0) a.text(box,"Возможное начало осадков: " + times.optString(first).replace('T',' ') + " · " + type((int)at(h,"weather_code",first)),15,MainActivity.BLUE,true);
-        else a.text(box,"Начало осадков: " + (Double.isFinite(max[2]) ? "не выявлено" : "нет данных"),14,MainActivity.MUTED,false);
-        if (ice >= 0) a.text(box,"⚠ Возможен гололёд с " + times.optString(ice).replace('T',' '),16,MainActivity.ORANGE,true);
-        else a.text(box,"Риск гололёда: " + (known ? "по прогнозу осадков не выявлен" : "недостаточно данных"),14,MainActivity.MUTED,false);
-        a.text(box,"Оценка по температуре воздуха и осадкам, не состоянию дороги. Проценты — максимум по отдельным срокам, не суммарная вероятность.",12,MainActivity.MUTED,false);
-        a.button(box,"🌧 Радар осадков (RainViewer)", () -> {
-            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.rainviewer.com/map.html"));
-            try {a.startActivity(i);} catch(Exception e){Toast.makeText(a,UiLanguage.tr(a, "Не удалось открыть карту"),Toast.LENGTH_SHORT).show();}
-        });
+        if (first >= 0) {
+            String stamp = times.optString(first);
+            double code = at(h,"weather_code",first);
+            String label = stamp.compareTo(now) <= 0 ? "По прогнозу осадки возможны сейчас" : "Возможное начало: " + readableTime(stamp);
+            a.text(box,label + " · " + type(Double.isFinite(code) ? (int)code : -1),15,MainActivity.BLUE,true);
+            a.text(box,stop >= 0 ? "Возможное прекращение: " + readableTime(times.optString(stop)) : "Окончание осадков не определено",14,MainActivity.BLUE,false);
+        } else a.text(box,"Начало осадков: " + (Double.isFinite(max[2]) ? "не выявлено" : "нет данных"),14,MainActivity.MUTED,false);
+        if (ice >= 0) {
+            String stamp = times.optString(ice);
+            a.text(box,"⚠ Возможен гололёд " + (stamp.compareTo(now)<=0 ? "сейчас" : "— " + readableTime(stamp)),16,MainActivity.ORANGE,true);
+        } else a.text(box,"Риск гололёда: " + (known ? "по прогнозу осадков не выявлен" : "недостаточно данных"),14,MainActivity.MUTED,false);
+        a.text(box,"Расчётный прогноз, не фактические наблюдения. Проценты — максимум по отдельным срокам. Гололёд оценивается без измерения температуры дороги.",12,MainActivity.MUTED,false);
+        a.button(box,"🛰 Спутник (Windy)", () -> openMap(a,"satellite"));
+        a.button(box,"🌧 Дождь и снег (Windy)", () -> openMap(a,"rain"));
+        a.text(box,"Спутник показывает облачность; дождь и снег — прогноз модели.",12,MainActivity.MUTED,false);
     }
     static void renderSettings(MainActivity a, LinearLayout box) {
         a.text(box,"SMART PRO",19,MainActivity.BLUE,true);
