@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
     SharedPreferences prefs;
 
     boolean[] expanded = {
-        true, false, false, false,
+        false, false, false, false,
         false, true, false, false
     };
 
@@ -154,7 +154,7 @@ public class MainActivity extends Activity {
         status.setText(UiLanguage.tr(MainActivity.this, "Смена города..."));
         new Thread(() -> {
             synchronized (WeatherWorker.LOCK) { Place.save(this,name,lat,lon); }
-            runOnUiThread(() -> { if (!isFinishing()) { recreate(); WeatherWorker.refreshNow(this); } });
+            runOnUiThread(() -> { if (!isFinishing()) { WeatherWidget.updateAll(this); recreate(); WeatherWorker.refreshNow(this); } });
         }).start();
     }
     void changeStatisticsMode(boolean city) {
@@ -1349,7 +1349,7 @@ public class MainActivity extends Activity {
             section("⚙ Настройки", 7));
 
         text(content,
-            "UkraineWeather · Версия 1.3.3 SMART PRO",
+            "UkraineWeather · Версия 1.4.1 SMART PRO",
             12, MUTED, false);
     }
 
@@ -1612,8 +1612,26 @@ public class MainActivity extends Activity {
         text(box, "Фактические наблюдения",
             19, BLUE, true);
 
-        text(box, WeatherObservations.status(this),
+        text(box, StationObservations.status(this),
             13, MUTED, false);
+
+        text(box, StationObservations.label(this), 14, BLUE, true);
+        if (StationObservations.latestTime(this) > 0) {
+            text(box, precise(StationObservations.latestTemperature(this))
+                + " · " + date(StationObservations.latestTime(this), "dd.MM HH:mm"),
+                17, WHITE, false);
+            if(System.currentTimeMillis()-StationObservations.latestTime(this)>24*3600000L)
+                text(box, "Наблюдения станции старше суток", 12, ORANGE, false);
+        }
+        text(box, "Измерения станции могут отличаться от температуры в вашем городе.",
+            12, MUTED, false);
+        text(box, "Данные: Meteostat и его поставщики, CC BY 4.0 · https://meteostat.net/docs/license",
+            11, MUTED, false);
+
+        text(box, "Режим анализа: " + WeatherAccuracy.modeLabel(this), 15, GREEN, true);
+        button(box, "Источник фактических данных", () -> observationModeDialog());
+        text(box, "Автоматический сбор работает в фоне. В совмещённом режиме приоритет у надёжных ручных измерений.",
+            12, MUTED, false);
 
         double actual =
             WeatherObservations.latestTemperature(this);
@@ -1669,6 +1687,10 @@ public class MainActivity extends Activity {
 
         divider(box);
 
+        text(box, "Отдельная статистика", 17, BLUE, true);
+        renderObservationScores(box, false);
+        renderObservationScores(box, true);
+        divider(box);
         WeatherCharts.addRanking(this, box);
 
         divider(box);
@@ -1696,6 +1718,31 @@ public class MainActivity extends Activity {
             + "на 24–27 часов вперёд.",
 
             13, MUTED, false);
+    }
+
+    void renderObservationScores(LinearLayout box, boolean station) {
+        text(box, station ? "Метеостанция Meteostat" : "Домашние термометры", 15, WHITE, true);
+        for (WeatherAccuracy.Score score : WeatherAccuracy.ranking(this, station)) {
+            String value = valid(score.mae) ? num(score.mae) + " °C · " + score.count
+                + " / " + score.days + " дн." : "Ожидаем сопоставимые измерения";
+            text(box, score.name + " · " + value, 13, score.reliable ? GREEN : MUTED, false);
+        }
+        text(box, "Средняя ошибка · число измерений / дни", 11, MUTED, false);
+    }
+
+    void observationModeDialog() {
+        String[] modes = {"both","manual","station"};
+        String[] labels = {"Авто + термометры","Только термометры","Только метеостанция"};
+        int checked = Math.max(0, java.util.Arrays.asList(modes).indexOf(WeatherAccuracy.mode(this)));
+        new AlertDialog.Builder(this)
+            .setTitle(UiLanguage.tr(this, "Источник фактических данных"))
+            .setSingleChoiceItems(UiLanguage.array(this, labels), checked, (dialog, which) -> {
+                WeatherAccuracy.setMode(this, modes[which]);
+                dialog.dismiss();
+                showCache();
+                WeatherWorker.refreshCurrent(this);
+            })
+            .setNegativeButton(UiLanguage.tr(this, "Отмена"),null).show();
     }
 
     void manualDialog() {
@@ -2323,6 +2370,7 @@ public class MainActivity extends Activity {
         button(box,
             "Источник прогноза",
             () -> modelDialog());
+        button(box, "Источник фактических данных", () -> observationModeDialog());
 
         divider(box);
 

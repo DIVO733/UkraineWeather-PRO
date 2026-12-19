@@ -120,6 +120,8 @@ public class WeatherWidget extends AppWidgetProvider {
             context.getPackageName(),
             R.layout.weather_widget);
 
+        views.setTextViewText(R.id.widget_city, Place.name(context).split(" · ", 2)[0]);
+
         int opacity = prefs.getInt(
             "widget_opacity", 90);
 

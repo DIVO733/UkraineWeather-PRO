@@ -198,18 +198,8 @@ public class WeatherWorker extends Worker {
                 return Result.retry();
             }
 
-            // Получение фактических наблюдений.
-
-            try {
-
-                if (Place.isKherson(context)) WeatherObservations.fetch(context);
-
-            } catch (Exception ignored) {
-            }
-
-            if (isStopped()) {
-                return Result.retry();
-            }
+            // Отдельная фоновая задача не задерживает основной прогноз.
+            StationWorker.enqueue(context);
 
             // Пересчёт рейтинга и выбор источника.
 

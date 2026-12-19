@@ -4,23 +4,13 @@ package ua.ukraine.weather;
 import android.content.Context;
 import android.content.SharedPreferences;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
-import java.io.BufferedReader;
-import java.io.InputStreamReader;
-import java.net.HttpURLConnection;
-import java.net.URL;
 import java.util.Locale;
 
 public final class WeatherObservations {
 
     private static final String PREFS =
             "weather_observations";
-
-    private static final String METAR_URL =
-            "https://aviationweather.gov/api/data/metar"
-            + "?ids=UKOH&format=json&hours=24";
 
     public static final double SENSOR_WARNING = 2.0;
 
@@ -98,39 +88,55 @@ public final class WeatherObservations {
 
         SharedPreferences preferences = prefs(context);
 
-        long previousTime =
-                preferences.getLong("latest_time", 0);
+        long previousTime = latestTime(context);
 
         if (time < previousTime) {
+            if(!preferences.contains("manual_latest_time")) {
+                preferences.edit().putLong("manual_latest_time",previousTime)
+                    .putFloat("manual_latest_temperature",(float)latestTemperature(context))
+                    .putString("manual_latest_source",latestSource(context)).apply();
+            }
             return;
         }
 
         preferences.edit()
-                .putLong("latest_time", time)
+                .putLong("manual_latest_time", time)
                 .putFloat(
-                        "latest_temperature",
+                        "manual_latest_temperature",
                         (float) temperature)
-                .putString("latest_source", source)
+                .putString("manual_latest_source", source)
                 .apply();
     }
 
-    public static double latestTemperature(
-            Context context) {
+    // Existing installs can contain Kherson METAR in the legacy latest fields.
+    // Migrate only legacy readings that explicitly came from the user's thermometers.
+    private static boolean legacyLatestIsManual(SharedPreferences p) {
+        String source=p.getString("latest_source","");
+        return "Домашний термометр".equals(source)||"Среднее двух термометров".equals(source);
+    }
 
-        return prefs(context).getFloat(
-                "latest_temperature", Float.NaN);
+    private static boolean useLegacyLatest(SharedPreferences p) {
+        return legacyLatestIsManual(p) && p.getLong("latest_time",0)>=p.getLong("manual_time",0);
+    }
+
+    public static double latestTemperature(Context context) {
+        SharedPreferences p=prefs(context);
+        if(p.contains("manual_latest_time")) return p.getFloat("manual_latest_temperature", Float.NaN);
+        return p.getFloat(useLegacyLatest(p)?"latest_temperature":"manual_temperature", Float.NaN);
     }
 
     public static long latestTime(Context context) {
-
-        return prefs(context).getLong(
-                "latest_time", 0);
+        SharedPreferences p=prefs(context);
+        if(p.contains("manual_latest_time")) return p.getLong("manual_latest_time",0);
+        return p.getLong(useLegacyLatest(p)?"latest_time":"manual_time",0);
     }
 
     public static String latestSource(Context context) {
-
-        return prefs(context).getString(
-                "latest_source", "Нет данных");
+        SharedPreferences p=prefs(context);
+        if(p.contains("manual_latest_time")) return p.getString("manual_latest_source","Нет данных");
+        if(useLegacyLatest(p)) return p.getString("latest_source","Нет данных");
+        return sensorCount(context) == 2 ? "Среднее двух термометров" :
+                (sensorCount(context) == 1 ? "Домашний термометр" : "Нет данных");
     }
 
     public static boolean isFresh(Context context) {
@@ -323,155 +329,6 @@ public final class WeatherObservations {
     }
 
     public static int fetch(Context context) {
-
-        HttpURLConnection connection = null;
-
-        try {
-
-            connection = (HttpURLConnection)
-                    new URL(METAR_URL).openConnection();
-
-            connection.setRequestMethod("GET");
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(15000);
-
-            connection.setRequestProperty(
-                    "Accept", "application/json");
-
-            int code = connection.getResponseCode();
-
-            if (code == 204) {
-
-                setStatus(
-                        context,
-                        "Метеостанция UKOH: нет наблюдений");
-
-                return 0;
-            }
-
-            if (code != 200) {
-
-                setStatus(
-                        context,
-                        "Метеостанция UKOH: HTTP " + code);
-
-                return 0;
-            }
-
-            StringBuilder response =
-                    new StringBuilder();
-
-            try (BufferedReader reader =
-                         new BufferedReader(
-                                 new InputStreamReader(
-                                         connection.getInputStream(),
-                                         "UTF-8"))) {
-
-                String line;
-
-                while ((line = reader.readLine()) != null) {
-
-                    response.append(line);
-                }
-            }
-
-            if (response.length() == 0) {
-
-                setStatus(
-                        context,
-                        "Метеостанция UKOH: нет данных");
-
-                return 0;
-            }
-
-            JSONArray records =
-                    new JSONArray(response.toString());
-
-            int count = 0;
-
-            long now = System.currentTimeMillis();
-
-            for (int i = 0; i < records.length(); i++) {
-
-                JSONObject record =
-                        records.optJSONObject(i);
-
-                if (record == null) {
-                    continue;
-                }
-
-                String station =
-                        record.optString("icaoId", "");
-
-                if (!"UKOH".equalsIgnoreCase(station)) {
-                    continue;
-                }
-
-                double temperature =
-                        record.optDouble(
-                                "temp", Double.NaN);
-
-                long time =
-                        record.optLong("obsTime", 0);
-
-                if (time > 0
-                        && time < 100000000000L) {
-
-                    time *= 1000L;
-                }
-
-                if (!validTemperature(temperature)
-                        || time <= 0
-                        || time > now
-                        || time < now - 24 * 3600000L) {
-
-                    continue;
-                }
-
-                WeatherAccuracy.saveObservation(
-                        context,
-                        time,
-                        temperature,
-                        "METAR UKOH");
-
-                saveLatest(
-                        context,
-                        time,
-                        temperature,
-                        "Метеостанция UKOH");
-
-                count++;
-            }
-
-            if (count > 0) {
-
-                setStatus(
-                        context,
-                        "UKOH: получено наблюдений — "
-                                + count);
-
-            } else {
-
-                setStatus(
-                        context,
-                        "UKOH: актуальные наблюдения отсутствуют");
-            }
-
-            return count;
-
-        } catch (Exception e) {
-
-            setStatus(
-                    context,
-                    "Метеостанция UKOH недоступна");
-
-            return 0;
-
-        } finally {
-
-            if (connection != null) {
-                connection.disconnect();
-            }
-        }
+        return StationObservations.fetch(context);
     }
 }

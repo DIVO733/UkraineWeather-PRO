@@ -510,6 +510,13 @@ public class WeatherCharts extends View {
                 "Рейтинг точности за 10 суток",
                 17, Color.WHITE, true);
 
+        text(context, parent, "Источник измерений: " + WeatherAccuracy.sourceLabel(context),
+                13, 0xFFAABED0, false);
+        if (WeatherAccuracy.usesStation(context)) {
+            text(context, parent, "Поправка температуры по удалённой станции не применяется.",
+                    12, 0xFFAABED0, false);
+        }
+
         if ("auto".equals(best)) {
 
             text(
@@ -658,7 +665,7 @@ public class WeatherCharts extends View {
                             + "  |  Дней: " + score.days,
                     12, 0xFFAABED0, false);
 
-            if (score.reliable) {
+            if (score.reliable && !WeatherAccuracy.usesStation(context)) {
 
                 double correction = Math.max(
                         -5.0,
@@ -670,7 +677,7 @@ public class WeatherCharts extends View {
                                 + signed(correction) + "°C",
                         13, 0xFF75E0A5, true);
 
-            } else {
+            } else if (!score.reliable) {
 
                 text(
                         context, item,

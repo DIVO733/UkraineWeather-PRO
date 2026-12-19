@@ -453,12 +453,66 @@ public final class WeatherAccuracy {
         return score;
     }
 
+    private static JSONObject manualObservations(Context context) {
+        JSONObject all = read(context, "observations");
+        JSONObject result = new JSONObject();
+        Iterator<String> keys = all.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            JSONObject row = all.optJSONObject(key);
+            if (row != null && "manual".equals(row.optString("source"))) {
+                try { result.put(key, row); } catch (Exception ignored) {}
+            }
+        }
+        return result;
+    }
+
+    static String mode(Context context) {
+        return prefs(context).getString("analysis_mode", "both");
+    }
+
+    static void setMode(Context context, String mode) {
+        if (!"manual".equals(mode) && !"station".equals(mode)) mode = "both";
+        prefs(context).edit().putString("analysis_mode", mode).apply();
+    }
+
+    static String modeLabel(Context context) {
+        switch (mode(context)) {
+            case "manual": return "Только термометры";
+            case "station": return "Только метеостанция";
+            default: return "Авто + термометры";
+        }
+    }
+
+    // Combined mode uses separate rankings; reliable local measurements take priority.
+    static boolean usesStation(Context context) {
+        String mode = mode(context);
+        if ("station".equals(mode)) return true;
+        if ("manual".equals(mode)) return false;
+        ArrayList<Score> manual = ranking(context, false);
+        for (Score score : manual) if (score.reliable) return false;
+        ArrayList<Score> station = ranking(context, true);
+        for (Score score : station) if (score.reliable) return true;
+        // Before a reliable ranking exists, show the source with more matched samples.
+        int m = manual.isEmpty() ? 0 : manual.get(0).count;
+        int a = station.isEmpty() ? 0 : station.get(0).count;
+        return a > m;
+    }
+
+    static String sourceLabel(Context context) {
+        return usesStation(context) ? "Метеостанция Meteostat" : "Домашние термометры";
+    }
+
     public static ArrayList<Score> ranking(Context context) {
+        return ranking(context, usesStation(context));
+    }
+
+    public static ArrayList<Score> ranking(Context context, boolean station) {
 
         JSONObject forecasts = read(context, "forecasts");
 
-        JSONObject observations =
-                read(context, "observations");
+        JSONObject observations = station
+                ? StationObservations.observations(context) : manualObservations(context);
 
         ArrayList<String> models = activeModels(context);
 
@@ -578,7 +632,8 @@ public final class WeatherAccuracy {
     public static double correction(
             Context context, String name) {
 
-        for (Score score : ranking(context)) {
+        if (usesStation(context)) return 0;
+        for (Score score : ranking(context, false)) {
 
             if (name.equals(score.name)
                     && score.reliable
@@ -609,8 +664,8 @@ public final class WeatherAccuracy {
 
         JSONObject forecasts = read(context, "forecasts");
 
-        JSONObject observations =
-                read(context, "observations");
+        JSONObject observations = usesStation(context)
+                ? StationObservations.observations(context) : manualObservations(context);
 
         JSONArray result = new JSONArray();
 
